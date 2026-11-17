@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>紙喇叭教材學習</title>
+  <!-- 引入開源的 QR Code 掃描核心套件 -->
+  <script src="html5-qrcode.min.js"></script>  
+  <style>
+    /* 1. 全域重設與滿版設定 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #000000;
+      color: #FFFFA4;
+      font-family: system-ui, -apple-system, sans-serif;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 16px;
+      overflow: hidden;
+    }
+
+    /* 頂部中央狀態提示列 */
+    .status-bar {
+      width: 100%;
+      height: clamp(38px, 8vh, 55px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.2rem, 3vw, 2rem);
+      font-weight: bold;
+      color: #FFFFA4;
+      text-align: center;
+      flex-shrink: 0;
+      margin-bottom: 8px;
+    }
+
+    /* 3. 主操作區容器 */
+    .button-group {
+      flex: 1;
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 4. 無障礙按鈕基礎規格 */
+    .accessible-btn {
+      border-radius: 10px;
+      border: 2px solid #FFFFA4;
+      font-size: clamp(0.9rem, 2vw, 1.5rem);
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 8px;
+      white-space: nowrap;
+      background-color: #FFFFA4; 
+      color: #000000;
+    }
+
+    .accessible-btn:active {
+      transform: scale(0.96);
+      filter: brightness(0.85);
+    }
+
+    /* === 🌟 左右側按鈕排版（與首頁保持一致的頂部對齊與間距） 🌟 === */
+    .left-nav-column, .left-action-nav-column {
+      position: absolute;
+      top: calc(-1 * (clamp(38px, 8vh, 55px) + 8px)); /* 向上偏移對齊大標題 */
+      bottom: 8px;                                    /* 延伸到畫面底部 */
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;                 /* 按鈕平均垂直分配 */
+      gap: clamp(10px, 2.2vh, 18px);                  /* 最小間距，螢幕太矮時不會黏在一起 */
+      z-index: 30;
+    }
+
+    .left-action-nav-column {
+      display: none;
+      position: absolute;
+      top: calc(-1 * (clamp(38px, 8vh, 55px) + 8px));
+      left: 0;
+      height: calc(100% + clamp(38px, 8vh, 55px)); /* 撐滿到畫面最底端 */
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between; /* 頂部放首頁，底部推到最左下角 */
+      z-index: 30;
+    }
+
+    .left-nav-column .accessible-btn,
+    .left-action-nav-column .accessible-btn {
+      width: clamp(75px, 11vw, 140px);
+      height: clamp(32px, 6.5vh, 48px);
+    }
+
+    /* 右側控制欄（一般模式與圖片模式） */
+        .right-nav-column, .right-image-nav-column {
+      display: none;
+      position: absolute;
+      top: calc(-1 * (clamp(38px, 8vh, 55px) + 8px)); /* 向上偏移對齊大標題 */
+      bottom: 8px;                                    /* 延伸到畫面底部 */
+      right: 0;
+      flex-direction: column;
+      justify-content: space-between;                 /* 按鈕平均垂直分配 */
+      gap: clamp(10px, 2.2vh, 18px);
+      z-index: 30;
+    }
+
+    /* 在右側欄最底下放一個隱形的佔位格子，剛好對齊右下角的「介面說明」按鈕，
+       讓「介面說明」也像是平均分配中的最後一顆按鈕，間距一致 */
+    
+
+    .right-nav-column .accessible-btn,
+    .right-image-nav-column .accessible-btn {
+      width: clamp(75px, 11vw, 140px);
+      height: clamp(32px, 6.5vh, 48px);
+    }
+
+    /* 右下角獨立按鈕：介面說明 */
+    #btnUiHelp {
+      position: absolute;
+      bottom: 8px;
+      right: 0;
+      width: clamp(75px, 11vw, 140px);
+      height: clamp(36px, 8vh, 55px);
+      z-index: 30;
+    }
+
+    /* 上一步與下一步按鈕平時隱藏 */
+    #btnPrevStep, #btnNextStep {
+      display: none;
+    }
+
+    /* === 中央教材展示區（文字） === */
+    #lessonContent {
+      position: absolute;
+      top: 0;
+      left: calc(clamp(75px, 11vw, 140px) + 16px);
+      right: calc(clamp(75px, 11vw, 140px) + 16px);
+      bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 24px;
+      border: 1px solid #333333;
+      border-radius: 12px;
+      overflow-y: auto;
+      box-sizing: border-box;
+    }
+
+    #lessonContent .step-indicator {
+      font-size: clamp(1.1rem, 2.3vw, 1.5rem);
+      color: #FFFFFF;
+      font-weight: bold;
+      width: 100%;
+      text-align: center;
+      margin-bottom: 8px;
+      flex-shrink: 0;
+    }
+
+    #lessonContent .sentence-wrapper {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    #lessonContent .sentence-text {
+      font-size: clamp(1.05rem, 2.5vw, 1.65rem);
+      line-height: 1.85;
+      color: #FFFFA4;
+      max-width: 95%;
+      text-align: center;
+    }
+
+    #lessonContent .sentence-counter {
+      width: 100%;
+      text-align: center;
+      font-size: clamp(0.85rem, 1.8vw, 1.2rem);
+      color: #888888;
+      letter-spacing: 2px;
+      margin-top: auto;
+      flex-shrink: 0;
+    }
+
+    /* === 中央圖片展示區（極大化空間） === */
+    #imageViewerArea {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: calc(clamp(75px, 11vw, 140px) + 16px);
+      right: calc(clamp(75px, 11vw, 140px) + 16px);
+      bottom: 8px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      border: 1px solid #333333;
+      border-radius: 12px;
+      background-color: #0c0c0c;
+      z-index: 20;
+    }
+
+    #imageViewerArea img {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: calc(100% - 24px);
+      border: 2px solid #FFFFA4;
+      border-radius: 8px;
+      object-fit: contain;
+      background-color: #1a1a1a;
+    }
+
+    #imageViewerArea .image-counter {
+      margin-top: 4px;
+      font-size: clamp(0.8rem, 1.6vw, 1.1rem);
+      font-weight: bold;
+      color: #FFFFA4;
+      letter-spacing: 2px;
+      flex-shrink: 0;
+    }
+
+    /* 🌟 QR Code 掃描框：與教材文字框（#lessonContent）保持完全一樣的左右留白與尺寸 🌟 */
+    #reader {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: calc(clamp(75px, 11vw, 140px) + 16px);
+      right: calc(clamp(75px, 11vw, 140px) + 16px);
+      bottom: 8px;
+      width: clamp(260px, 65vw, 650px);   /* 寬度會根據設備螢幕自動彈性調整大小 */
+      height: clamp(220px, 65vh, 480px);  /* 高度會根據設備螢幕自動彈性調整大小 */
+      margin: auto;                       /* 四方自動置中 */
+      inset: 0;                           /* 確保絕對置中對齊 */
+      border: 2px dashed #FFFFA4;
+      border-radius: 12px;
+      overflow: hidden !important;
+      background-color: #050505;
+      z-index: 10;
+    }
+
+    #reader video {
+      width: 100% !important;
+      height: 100% !important;
+      max-width: 100% !important;
+      max-height: 100% !important;
+      object-fit: cover !important; /* 滿版裁切填滿，不變形 */
+      display: block !important;
+    }
+
+    #reader * {
+      box-shadow: none !important;
+    }
+
+    #reader__scan_region, 
+    #reader__scan_region * {
+      border: none !important;
+      background: transparent !important;
+    }
+
+    #reader svg, 
+    #reader__status_span, 
+    #reader__dashboard_section {
+      display: none !important;
+    }
+
+    /* 動態按鈕容器 */
+    #dynamicButtonsArea {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    #dynamicButtonsArea .accessible-btn {
+      pointer-events: auto;
+    }
+
+        /* =========================================================
+       🌟 按鈕固定位置：以最多按鈕的畫面（每側 5 格）平均分配，
+          按鈕被隱藏時保留空位，其他按鈕不會移動
+       ========================================================= */
+    :root {
+      --btn-h:  clamp(32px, 6.5vh, 48px);   /* 一般按鈕高度 */
+      --help-h: clamp(36px, 8vh, 55px);     /* 「介面說明」按鈕高度 */
+      --col-w:  clamp(75px, 11vw, 140px);   /* 按鈕欄寬度 */
+    }
+
+    /* 左右按鈕欄：從標題列頂端延伸到畫面底部 */
+    .left-nav-column,
+    .right-nav-column,
+    .right-image-nav-column {
+      top: calc(-1 * (clamp(38px, 8vh, 55px) + 8px));
+      bottom: 8px;
+      width: var(--col-w);
+    }
+
+    /* 左側：5 格平均分配 */
+    .left-nav-column .accessible-btn {
+      position: absolute;
+      left: 0;
+      top: calc(var(--slot) * (var(--btn-h) + (100% - 5 * var(--btn-h)) / 4));
+    }
+    #btnHome         { --slot: 0; }
+    #btnScan         { --slot: 1; }
+    #btnPrevStep     { --slot: 2; }
+    #btnNextStep     { --slot: 3; }
+    #btnInstructions { --slot: 4; }
+
+    /* 右側：前 4 格放按鈕，第 5 格是右下角的「介面說明」 */
+    .right-nav-column .accessible-btn,
+    .right-image-nav-column .accessible-btn {
+      position: absolute;
+      right: 0;
+      top: calc(var(--slot) * (var(--btn-h) + (100% - 4 * var(--btn-h) - var(--help-h)) / 4));
+    }
+    #btnPlay,  #btnPlayImg { --slot: 0; }
+    #btnPrev,  #btnPrevImg { --slot: 1; }
+    #btnNext,  #btnNextImg { --slot: 2; }
+    #btnImage              { --slot: 3; }
+
+  </style>
+</head>
+<body>
+
+  <!-- 上方狀態區 -->
+  <header class="status-bar" id="pageStatus" aria-live="polite">
+    首 頁
+  </header>
+
+  <!-- 中間主要操作區 -->
+  <main class="button-group">
+    <!-- 左側直排按鈕（首頁模式） -->
+    <div class="left-nav-column" id="leftNavColumn">
+      <button class="accessible-btn btn-home" id="btnHome" aria-label="首頁">首 頁</button>
+      <button class="accessible-btn btn-scan" id="btnScan" aria-label="掃描">掃 描</button>
+      <button class="accessible-btn btn-prev-step" id="btnPrevStep" aria-label="上一步">上 一 步</button>
+      <button class="accessible-btn btn-next-step" id="btnNextStep" aria-label="下一步">下 一 步</button>
+      <button class="accessible-btn btn-instructions" id="btnInstructions" aria-label="使用說明">使 用 說 明</button>
+    </div>
+
+    <!-- 左側直排按鈕（動作模式：掃描或圖片檢視時共用） -->
+    <div class="left-action-nav-column" id="leftActionNavColumn">
+      <button class="accessible-btn btn-home-action" id="btnHomeAction" aria-label="首頁">首 頁</button>
+      <button class="accessible-btn btn-close-action" id="btnCloseAction" aria-label="關閉">關 閉</button>
+    </div>
+
+    <!-- 右側控制欄（一般模式） -->
+    <div class="right-nav-column" id="rightNavColumn">
+      <button class="accessible-btn btn-play" id="btnPlay" aria-label="播放">播 放</button>
+      <button class="accessible-btn btn-prev" id="btnPrev" aria-label="上一句">上 一 句</button>
+      <button class="accessible-btn btn-next" id="btnNext" aria-label="下一句">下 一 句</button>
+      <button class="accessible-btn btn-image" id="btnImage" aria-label="圖片">圖 片</button>
+    </div>
+
+    <!-- 右側控制欄（圖片模式） -->
+    <div class="right-image-nav-column" id="rightImageNavColumn">
+      <button class="accessible-btn btn-play-img" id="btnPlayImg" aria-label="播放圖片語音說明">播 放</button>
+      <button class="accessible-btn btn-prev-img" id="btnPrevImg" aria-label="上一張圖片">上 一 張</button>
+      <button class="accessible-btn btn-next-img" id="btnNextImg" aria-label="下一張圖片">下 一 張</button>
+    </div>
+
+    <!-- 右下角介面說明按鈕 -->
+    <button class="accessible-btn btn-ui-help" id="btnUiHelp" aria-label="介面說明">介 面 說 明</button>
+
+    <!-- 相機取景框 -->
+    <div id="reader"></div>
+
+    <!-- 中央教材展示區（文字） -->
+    <section id="lessonContent" aria-live="polite"></section>
+
+    <!-- 中央教材展示區（圖片） -->
+    <section id="imageViewerArea" aria-live="polite">
+      <img id="viewerImg" src="" alt="教材輔助圖片">
+      <div class="image-counter" id="viewerImgCounter">[ 圖片 1 / 1 ]</div>
+    </section>
+
+    <!-- 各頁專屬動態按鈕區 -->
+    <div id="dynamicButtonsArea"></div>
+  </main>
+
+  <script>
+    // ==========================================
+    // 1. 全域變數與反饋函式
+    // ==========================================
+    const pageStatus = document.getElementById('pageStatus');
+    const lessonContent = document.getElementById('lessonContent');
+    const imageViewerArea = document.getElementById('imageViewerArea');
+    const viewerImg = document.getElementById('viewerImg');
+    const viewerImgCounter = document.getElementById('viewerImgCounter');
+
+    const dynamicButtonsArea = document.getElementById('dynamicButtonsArea');
+    const reader = document.getElementById('reader');
+    const btnUiHelp = document.getElementById('btnUiHelp');
+    
+    // 左側按鈕
+    const leftNavColumn = document.getElementById('leftNavColumn');
+    const leftActionNavColumn = document.getElementById('leftActionNavColumn');
+    const btnHome = document.getElementById('btnHome');
+    const btnHomeAction = document.getElementById('btnHomeAction');
+    const btnPrevStep = document.getElementById('btnPrevStep');
+    const btnNextStep = document.getElementById('btnNextStep');
+    const btnCloseAction = document.getElementById('btnCloseAction');
+
+    // 右側控制欄（一般文字模式）
+    const rightNavColumn = document.getElementById('rightNavColumn');
+    const btnPlay = document.getElementById('btnPlay');
+    const btnPrev = document.getElementById('btnPrev');
+    const btnNext = document.getElementById('btnNext');
+    const btnImage = document.getElementById('btnImage');
+
+    // 右側控制欄（圖片模式）
+    const rightImageNavColumn = document.getElementById('rightImageNavColumn');
+    const btnPlayImg = document.getElementById('btnPlayImg');
+    const btnPrevImg = document.getElementById('btnPrevImg');
+    const btnNextImg = document.getElementById('btnNextImg');
+
+    let html5QrCode = null;
+    let isScanningActive = false;
+
+    // 分步與分句核心狀態
+    let currentStepsData = [];
+    let currentStepIndex = 0;
+    let currentSentenceIndex = 0;
+
+    // 圖片檢視核心狀態
+    let currentImages = [];
+    let currentImgIndex = 0;
+    let isImageViewActive = false;
+
+    function provideFeedback(text) {
+      if ('vibrate' in navigator) {
+        navigator.vibrate(50);
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'zh-TW';
+        window.speechSynthesis.speak(msg);
+      }
+    }
+    // 連續播報多段語音（例如：先念標題，再自動接著念第一句內容）
+    function provideSequentialFeedback(texts) {
+      if ('vibrate' in navigator) {
+        navigator.vibrate(50);
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        texts.forEach(text => {
+          if (text && text.trim() !== "") {
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'zh-TW';
+            window.speechSynthesis.speak(msg);
+          }
+        });
+      }
+    }
+
+    // ==========================================
+    // 2. 通用分步 / 分句控制器
+    // ==========================================
+    function setupStepSentenceViewer(steps) {
+      currentStepsData = steps;
+      currentStepIndex = 0;
+      currentSentenceIndex = 0;
+      isImageViewActive = false;
+      isScanningActive = false;
+
+      imageViewerArea.style.display = 'none';
+      lessonContent.style.display = 'flex';
+
+      document.getElementById('btnScan').style.display = 'flex';
+      document.getElementById('btnInstructions').style.display = 'flex';
+
+      if (currentStepsData.length > 1) {
+        btnPrevStep.style.display = 'flex';
+        btnNextStep.style.display = 'flex';
+      } else {
+        btnPrevStep.style.display = 'none';
+        btnNextStep.style.display = 'none';
+      }
+
+      leftNavColumn.style.display = 'flex';
+      leftActionNavColumn.style.display = 'none';
+      rightNavColumn.style.display = 'flex';
+      rightImageNavColumn.style.display = 'none';
+
+            // 還原被「使用說明」頁隱藏的按鈕
+      btnPlay.style.display = 'flex';
+      btnPrev.style.display = 'flex';
+      btnNext.style.display = 'flex';
+
+      function renderView() {
+        const currentStep = currentStepsData[currentStepIndex];
+        const stepHeader = currentStepsData.length > 1 
+          ? `<div class="step-indicator">${currentStep.title} (${currentStepIndex + 1}/${currentStepsData.length})</div>` 
+          : '';
+
+        lessonContent.innerHTML = `
+          ${stepHeader}
+          <div class="sentence-wrapper">
+            <div class="sentence-text">${currentStep.sentences[currentSentenceIndex]}</div>
+          </div>
+          <div class="sentence-counter">[ 句子 ${currentSentenceIndex + 1} / ${currentStep.sentences.length} ]</div>
+        `;
+
+        // 🌟 判斷當前步驟是否有圖片，若無圖片則隱藏右側「圖片」按鈕
+        const hasImages = (Array.isArray(currentStep.images) && currentStep.images.length > 0) || currentStep.image;
+        if (hasImages) {
+          btnImage.style.display = 'flex';
+        } else {
+          btnImage.style.display = 'none';
+        }
+      }
+
+      renderView();
+
+      const initialStep = currentStepsData[0];
+      const introSpeech = currentStepsData.length > 1
+        ? [pageStatus.textContent, initialStep.title, initialStep.sentences[0]]
+        : [pageStatus.textContent, initialStep.sentences[0]];
+      provideSequentialFeedback(introSpeech);
+
+      btnPlay.onclick = () => {
+        const text = currentStepsData[currentStepIndex].sentences[currentSentenceIndex];
+        provideFeedback(text);
+      };
+
+      btnPrev.onclick = () => {
+        if (currentSentenceIndex > 0) {
+          currentSentenceIndex--;
+          renderView();
+          provideFeedback(currentStepsData[currentStepIndex].sentences[currentSentenceIndex]);
+        } else {
+          provideFeedback("已經是本步驟的第一句了");
+        }
+      };
+
+      btnNext.onclick = () => {
+        const stepSentences = currentStepsData[currentStepIndex].sentences;
+        if (currentSentenceIndex < stepSentences.length - 1) {
+          currentSentenceIndex++;
+          renderView();
+          provideFeedback(stepSentences[currentSentenceIndex]);
+        } else {
+          provideFeedback("已經是本步驟的最後一句了");
+        }
+      };
+
+      btnPrevStep.onclick = () => {
+        if (currentStepIndex > 0) {
+          currentStepIndex--;
+          currentSentenceIndex = 0;
+          if (isImageViewActive) closeImageView();
+          renderView();
+          // 🌟 先念出切換到的步驟名稱，再自動接著朗讀該步驟的第一句
+          const step = currentStepsData[currentStepIndex];
+          provideSequentialFeedback([`切換至 ${step.title}`, step.sentences[0]]);
+        } else {
+          provideFeedback("已經是第一個步驟了");
+        }
+      };
+
+      btnNextStep.onclick = () => {
+        if (currentStepIndex < currentStepsData.length - 1) {
+          currentStepIndex++;
+          currentSentenceIndex = 0;
+          if (isImageViewActive) closeImageView();
+          renderView();
+          // 🌟 先念出切換到的步驟名稱，再自動接著朗讀該步驟的第一句
+          const step = currentStepsData[currentStepIndex];
+          provideSequentialFeedback([`切換至 ${step.title}`, step.sentences[0]]);
+        } else {
+          provideFeedback("已經是最後一個步驟了");
+        }
+      };
+
+      btnImage.onclick = () => {
+        const currentStep = currentStepsData[currentStepIndex];
+        
+        if (Array.isArray(currentStep.images)) {
+          currentImages = currentStep.images;
+        } else if (currentStep.image) {
+          currentImages = [currentStep.image];
+        } else {
+          currentImages = ["images/sample.jpg"];
+        }
+
+        currentImgIndex = 0;
+        openImageView();
+      };
+    }
+
+    // 開啟中央圖片檢視
+    function openImageView() {
+      isImageViewActive = true;
+      lessonContent.style.display = 'none';
+      imageViewerArea.style.display = 'flex';
+
+      leftNavColumn.style.display = 'none';
+      leftActionNavColumn.style.display = 'flex';
+      btnCloseAction.textContent = "關閉圖片";
+
+      rightNavColumn.style.display = 'none';
+      rightImageNavColumn.style.display = 'flex';
+
+      updateImageDisplay();
+      speakCurrentImageDescription();
+    }
+
+    // 關閉中央圖片檢視
+    function closeImageView() {
+      isImageViewActive = false;
+      imageViewerArea.style.display = 'none';
+      lessonContent.style.display = 'flex';
+
+      leftActionNavColumn.style.display = 'none';
+      leftNavColumn.style.display = 'flex';
+      rightImageNavColumn.style.display = 'none';
+      rightNavColumn.style.display = 'flex';
+
+      provideFeedback("關閉圖片");
+    }
+
+    // 取得當前圖片的語音說明文字
+    function speakCurrentImageDescription() {
+      const currentStep = currentStepsData[currentStepIndex];
+      let desc = "";
+      if (currentStep.imageDescriptions && currentStep.imageDescriptions[currentImgIndex]) {
+        desc = currentStep.imageDescriptions[currentImgIndex];
+      } else {
+        desc = `目前顯示的是 ${currentStep.title} 的輔助圖片，第 ${currentImgIndex + 1} 張，共 ${currentImages.length} 張。`;
+      }
+      provideFeedback(desc);
+    }
+
+    // 更新圖片顯示與切換按鈕狀態
+    function updateImageDisplay() {
+      viewerImg.src = currentImages[currentImgIndex];
+      viewerImgCounter.textContent = `[ 圖片 ${currentImgIndex + 1} / ${currentImages.length} ]`;
+
+      if (currentImages.length <= 1) {
+        btnPrevImg.style.display = 'none';
+        btnNextImg.style.display = 'none';
+        viewerImgCounter.style.display = 'none';
+      } else {
+        btnPrevImg.style.display = 'flex';
+        btnNextImg.style.display = 'flex';
+        viewerImgCounter.style.display = 'block';
+      }
+    }
+
+    btnPlayImg.onclick = () => {
+      speakCurrentImageDescription();
+    };
+
+    btnPrevImg.onclick = () => {
+      if (currentImgIndex > 0) {
+        currentImgIndex--;
+        updateImageDisplay();
+        speakCurrentImageDescription();
+      } else {
+        provideFeedback("已經是第一張圖片了");
+      }
+    };
+
+    btnNextImg.onclick = () => {
+      if (currentImgIndex < currentImages.length - 1) {
+        currentImgIndex++;
+        updateImageDisplay();
+        speakCurrentImageDescription();
+      } else {
+        provideFeedback("已經是最後一張圖片了");
+      }
+    };
+
+    btnCloseAction.onclick = () => {
+      if (isScanningActive) {
+        stopScan();
+        pageStatus.textContent = "首 頁";
+        provideFeedback("已關閉掃描");
+      } else if (isImageViewActive) {
+        closeImageView();
+      }
+    };
+
+    btnHome.onclick = () => {
+      stopScan();
+      loadHomePage();
+    };
+
+    btnHomeAction.onclick = () => {
+      stopScan();
+      loadHomePage();
+    };
+
+    // ==========================================
+    // 3. 相機控制（修正掃描時的右側欄顯示問題）
+    // ==========================================
+    function startScan() {
+      isScanningActive = true;
+      lessonContent.style.display = 'none';
+      imageViewerArea.style.display = 'none';
+
+      leftNavColumn.style.display = 'none';
+      leftActionNavColumn.style.display = 'flex';
+      btnCloseAction.textContent = "關閉掃描";
+
+      // 🌟 修正：掃描時右側不需要控制欄，直接隱藏，讓 #reader 填滿與首頁教材框完全相同的空間
+      rightNavColumn.style.display = 'none';
+      rightImageNavColumn.style.display = 'none';
+
+      btnPrevStep.style.display = 'none';
+      btnNextStep.style.display = 'none';
+      btnUiHelp.style.display = 'flex';
+      
+      reader.style.display = 'block';
+      pageStatus.textContent = "掃 描 畫 面";
+      provideFeedback("開啟掃描畫面");
+
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+      }
+
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 20 },
+        onScanSuccess,
+        () => {}
+      ).catch(err => {
+        alert("無法啟動相機！請確認：\n1. 網址使用 HTTPS 或 localhost 連線\n2. 瀏覽器已允許相機權限");
+        stopScan();
+      });
+    }
+
+    function stopScan() {
+      if (html5QrCode && html5QrCode.isScanning) {
+        html5QrCode.stop().then(resetReaderView).catch(resetReaderView);
+      } else {
+        resetReaderView();
+      }
+    }
+
+    function resetReaderView() {
+      isScanningActive = false;
+      reader.style.display = 'none';
+      lessonContent.style.display = 'flex';
+      
+      leftActionNavColumn.style.display = 'none';
+      leftNavColumn.style.display = 'flex';
+      btnUiHelp.style.display = 'flex';
+
+      document.getElementById('btnScan').style.display = 'flex';
+      document.getElementById('btnInstructions').style.display = 'flex';
+
+      if (currentStepsData.length > 0) {
+        rightNavColumn.style.display = 'flex';
+        if (currentStepsData.length > 1) {
+          btnPrevStep.style.display = 'flex';
+          btnNextStep.style.display = 'flex';
+        }
+      }
+    }
+
+    function onScanSuccess(decodedText) {
+      stopScan();
+      const codeKey = decodedText.trim();
+      const targetFunction = lessonRoutes[codeKey];
+
+      if (typeof targetFunction === 'function') {
+        targetFunction();
+      } else {
+        pageStatus.textContent = "目前狀態：未知教材";
+        lessonContent.innerHTML = `<div class="sentence-wrapper"><div class="sentence-text">未登錄的 QR Code：${codeKey}</div></div>`;
+        dynamicButtonsArea.innerHTML = "";
+        leftActionNavColumn.style.display = 'none';
+        leftNavColumn.style.display = 'flex';
+        rightNavColumn.style.display = 'none';
+        rightImageNavColumn.style.display = 'none';
+        btnPrevStep.style.display = 'none';
+        btnNextStep.style.display = 'none';
+        provideFeedback("找不到對應的教材頁面");
+      }
+    }
+
+    // ==========================================
+    // 4. 教材各頁專屬 Function 區域（1 ~ 12 面）
+    // ==========================================
+
+    function loadHomePage() {
+      isScanningActive = false;
+      pageStatus.textContent = "首 頁";
+      lessonContent.style.display = 'flex';
+      imageViewerArea.style.display = 'none';
+
+      lessonContent.innerHTML = `
+        <div class="sentence-wrapper">
+          <div class="sentence-text">請點選左下角的使用說明按鈕，了解如何使用本網頁。</div>
+        </div>
+      `;
+      btnPrevStep.style.display = 'none';
+      btnNextStep.style.display = 'none';
+      
+      document.getElementById('btnScan').style.display = 'flex';
+      document.getElementById('btnInstructions').style.display = 'flex';
+      
+      leftNavColumn.style.display = 'flex';
+      leftActionNavColumn.style.display = 'none';
+      rightNavColumn.style.display = 'none';
+      rightImageNavColumn.style.display = 'none';
+      dynamicButtonsArea.innerHTML = "";
+      btnUiHelp.style.display = 'flex';
+      currentStepsData = [];
+      provideFeedback('正在開啟首頁');
+    }
+
+    function handlePage1() {
+      pageStatus.textContent = "紙 喇 叭 運 作 方 式";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "運作方式介紹",
+          images: ["images/p1.jpg"],
+          imageDescriptions: ["這是紙喇叭完成後的完整外觀實體圖，包含上方白色音盆、中間黑色盆架與下方磁鐵基座。"],
+          sentences: [
+            "聲音以變化電流的形式流入線圈產生磁力，磁力的強弱與方向會隨電流不停改變，進而與固定的磁鐵產生吸引與排斥帶動線圈急速振動。",
+            "這個振動會帶動緊密連接的音盆推擠周圍空氣，使空氣產生連續的疏密變化，空氣的這種波動傳入我們耳中，就成了我們聽到的聲音。接下來繼續跟著APP的說明來了解教材下方的實體紙喇叭完整的樣貌。",
+            "在紙喇叭的最上面有一個像碗一樣的盆子，他是音盆，再來往下會有一個像空心的長方體，他是盆架，盆架中間空心的部分會由音圈黏貼在盆架的頂部，",
+            "然後最底下會有一片磁磚，會將紙喇叭用兩條橡皮筋綁在磁磚上面。這就是紙喇叭的整體架構。接著到第二部分會進行紙喇叭的各個元件學習。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage2() {
+      pageStatus.textContent = "音 盆 運 作 方 式";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "音盆運作方式",
+          sentences: [
+            "紙喇叭的音盆是推動空氣的核心媒介，負責將線圈微小的震動傳遞並放大。",
+            "當線圈產生振動時，相連的音盆會藉由較大的表面積推擠周圍空氣，讓微小的震動轉化為強大的聲壓與連續的空氣波動，變成宏亮清晰的聲音。",
+            "音盆作為產生聲音波形的最終出口，決定了震動能否完整傳遞給空氣，讓我們順利聽到聲音。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage3() {
+      pageStatus.textContent = "認 識 音 盆";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "第 一 步 音 盆 的 樣 貌",
+          images: ["images/p2.png"],
+          imageDescriptions: ["音盆外觀圖，呈現上大下小的立體圓錐形碗狀。"],
+          sentences: [
+            "紙喇叭音盆的外觀非常像我們日常生活中使用的碗，呈現一個上大下小的立體圓錐形狀。",
+            "它是由一張特殊的平面紙片捲製而成的。這張紙片原本像一個被剪開的圓形，",
+            "當我們把它的兩端捲起來並貼合在一起時，它就神奇地從平面變成了我們看到的立體喇叭構造。接著到第二步了解要如何將紙片折成立體的音盆。"
+          ]
+        },
+        {
+          title: "第 二 步 音 盆 的 製 作 流 程",
+          images: ["images/p3.png", "images/p5.png", "images/p6.png", "images/p8.png", "images/p4.png"],
+          imageDescriptions: ["音盆展開平面紙型圖，帶有三角形缺口與黏貼邊。", "將音盆平面紙型剪下", "剪下來後的樣子", "接著將平面的音盆紙型捲起黏貼", "捏貼好後的立體音盆樣子"],
+          sentences: [
+            "先觸摸實體教材上面的音盆展開紙片，這個是我們要從材料中撕下來後音盆的樣子，將音盆的紙型撕下來後，沿著外圍去觸摸，",
+            "找到一個小的三角形缺口，做一個折痕然後將小面積的那邊用來黏貼大面積的那邊，就將紙片變成立體的音盆，進入到第三步會有實體的音盆。"
+          ]
+        },
+        {
+          title: "第 三 步 音 盆 實 體 的 樣 貌",
+          sentences: [
+            "請用雙手觸摸教材上的音盆，它的立體觸感就像一個底部開了洞的圓碗。",
+            "直徑較大、平整寬廣的圓形開口是音盆的上方，沿著斜面往下摸，會來到開口較小的底部，",
+            "底部的內緣可以摸到一圈整齊排列的小小尖角，這圈尖角就是用來固定與連接音圈的接合處。接著請到下一頁學習下一個元件。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage4() {
+      pageStatus.textContent = "音 圈 運 作 方 式";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "音圈原理",
+          sentences: [
+            "紙喇叭的音圈是由細長的漆包線緊密纏繞在圓柱紙筒上所構成。",
+            "漆包線的表面塗有一層絕緣漆，能防止相鄰線圈互相短路，確保電流必須順著整圈細線完整流動。",
+            "當攜帶聲音訊號的變化電流流經這圈細線時，根據電磁效應，音圈便會轉化為電磁鐵並產生隨電流變化的磁力，",
+            "進而與固定磁鐵相互作用產生推拉，成為帶動整個喇叭震動發聲的動力核心。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage5() {
+      pageStatus.textContent = "認 識 音 圈";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "第 一 步 音 圈 的 樣 貌",
+          images: ["images/p28.png", "images/p10.png"],
+          imageDescriptions: ["音圈柱外觀圖。", "音圈柱展開平面紙型圖，帶有兩個長條固定邊。"],
+          sentences: [
+            "音圈的實體結構為標準的空心圓柱體。",
+            "在組裝前，它是由一張長條形的平面卡紙捲製而成，它的展開圖頂部是由帶有梯形黏接齒與底部有固定用的兩個長方形組成，",
+            "組裝起來後，管身外側會繞一圈圈密集排列的細線圈，",
+            "這些就是纏繞在音圈柱外的漆包線，繞完漆包線就是音圈的樣子。接著到第二步了解要如何將紙片折成立體的音圈。"
+          ]
+        },
+        {
+          title: "第 二 步 音 圈 的 製 作 流 程",
+          images: ["images/p10.png", "images/p11.png", "images/p12.png", "images/p14.png", "images/p29.png", "images/p30.png", "images/p32.png"],
+          imageDescriptions: ["音圈柱展開平面紙型圖，帶有兩個長條固定邊。", "將音圈柱平面紙型剪下", "剪下來後的樣子", "接著將平面的音圈柱紙型捲起黏貼", "捏貼好後要使用漆包線繞在外面", "開始繞的時候要先留一段漆包線，之後連接用的", "纏繞完成後的音圈樣子"],
+          sentences: [
+            "先觸摸實體教材上面的音圈柱展開紙片，這個是我們要從材料中撕下後音圈柱的樣子，",
+            "將音圈的紙型撕下後，我們就需要將他從平面變成立體的，黏貼好後會變成音圈柱，可以觸摸在音圈展開紙片的下方有一個實體的音圈柱 ，",
+            "接著要使用漆包線繞在剛剛的音圈柱上面，才會變成音圈，在音圈柱的右邊有實體的漆包線，再來進入到第三步會有實體的音圈。"
+          ]
+        },
+        {
+          title: "第 三 步 音 圈 實 體 的 樣 貌",
+          sentences: [
+            "請用雙手觸摸教材上的音圈，它的立體觸感就像一個空心圓柱，圓柱的外壁可以摸到有突起一圈膠帶，膠帶內會有緊密纏繞的漆包線，",
+            "音圈的頂部會內緣可以摸到一圈整齊排列的小小尖角，這圈尖角就是用來固定與連接音盆的接合處，",
+            "再來音圈的底下會連接著兩片長方形紙片是組裝時要來跟磁鐵固定在一起用的。接著請到下一頁學習下一個元件。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage6() {
+      pageStatus.textContent = "盆 架 運 作 方 式";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "盆架原理",
+          sentences: [
+            "紙喇叭的盆架是整個紙喇叭的骨架與地基，負責固定與支撐磁鐵、音盆與音圈核心零件，確保各元件在運作時保持在正確位置上。",
+            "它在結構中提供了一個穩定且開放的空間，讓音圈與音盆能自由、順暢地震動而不受阻礙或摩擦，",
+            "是維持結構強度、消除雜音並穩定喇叭清晰發聲的重要基礎。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage7() {
+      pageStatus.textContent = "認 識 盆 架";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "第 一 步 盆 架 的 樣 貌",
+          images: ["images/p15.png", "images/p16.png"],
+          imageDescriptions: ["盆架外觀圖", "盆架展開紙型圖，帶有三角形缺口與黏貼邊。"],
+          sentences: [
+            "紙喇叭盆架呈現一個上下水平、兩側向內收折的沙漏型立體支架。",
+            "它是由一個較長的紙片製作而成，由這個紙片去折成它的四個面，分別是上下左右四個面，",
+            "將下方的面與左邊的面做黏貼，前後兩側則是完全通透的開放空間。",
+            "這樣就是紙喇叭盆架的樣貌，接著到第二步了解要如何將紙片折成立體的盆架。"
+          ]
+        },
+        {
+          title: "第 二 步 盆 架 的 製 作 流 程",
+          images: ["images/p18.png", "images/p19.png", "images/p20.png", "images/p21.png"],
+          imageDescriptions: ["將盆架的紙型剪下來。", "剪下來後的樣子。", "接著要將紙型做一些摺痕。", "摺痕完成後的樣子。"],
+          sentences: [
+            "先觸摸實體教材上面的盆架展開紙片，這個是我們要從材料中撕下後盆架的樣子，",
+            "將盆架的紙型撕下後，我們就需要將他從平面變成立體的，接著沿著展開圖的上下邊緣觸摸，",
+            "邊界上分布著數個小小的三角形缺口，這些缺口是你的折線與黏貼指引，如果上下的有這個三角形的小缺口，代表這個地方要向內折一個 90 度的直角，",
+            "如果只有一個三角形缺口，一樣要先做一個折痕然後將小面積的那邊用來黏貼大面積的那邊。再來進入到第三步會有實體的盆架。"
+          ]
+        },
+        {
+          title: "第 三 步 盆 架 實 體 的 樣 貌",
+          sentences: [
+            "請用雙手觸摸教材上的盆架，先摸頂端，頂面是一塊長方形，四個角都會有小缺口，頂端這個面的中間是要用來跟音盆做黏貼組合的，",
+            "再來是觸摸盆架的兩側，左右兩側的紙板向中間內凹收腰，前後兩端則是完全鏤空的。",
+            "最後是底座，它只會有三個小缺口，最下方是一塊平整的長方形，穩穩支撐著整座結構。接著請到下一頁學習下一個元件。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage8() {
+      pageStatus.textContent = "磁 鐵 運 作 方 式";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "磁鐵作用",
+          sentences: [
+            "紙喇叭中的磁鐵負責提供穩定且持續存在的永久磁場。",
+            "當通有變化電流的音圈靠近時，磁鐵會與音圈產生的變動磁力相互作用，",
+            "產生連續的吸引與排斥推拉，成為帶動音圈與音盆高速震動發聲的主要動力來源。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage9() {
+      pageStatus.textContent = "認 識 磁 鐵";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "第 一 步 磁 鐵 的 樣 貌",
+          images: ["images/p22.png", "images/p23.png"],
+          imageDescriptions: ["磁鐵組裝好的外觀圖。", "磁鐵組裝用的紙型展開圖。"],
+          sentences: [
+            "它的頂面和底面都是平整光滑的圓形，側面則是一圈垂直且圓潤的弧形邊緣。",
+            "觸摸時質地非常堅硬、手感冰涼，拿在手中有一定的沉重感，是提供喇叭固定磁場的核心金屬零件。接著到第二步了解要如何將磁鐵組裝到對應的紙片上面做固定。"
+          ]
+        },
+        {
+          title: "第 二 步 磁 鐵 的 組 裝 流 程",
+          images: ["images/p23.png", "images/p24.png", "images/p25.png", "images/p26.png", "images/p27.png", "images/p22.png"],
+          imageDescriptions: ["磁鐵組裝用的紙型展開圖。", "將磁鐵組裝用的紙型剪下來。", "剪下來後的樣子。", "要在這個紙型的中間割出兩條線，產生一個小束帶。", "接著將磁鐵穿過束帶，在使用膠帶進行固定就完成了。", "組裝好的磁鐵外觀圖。"],
+          sentences: [
+            "先觸摸實體教材上面的用來固定磁鐵的紙片，它是一個長條型的紙片，",
+            "中間會有一條細細的紙束帶，這個是要用來固定磁鐵的，將磁鐵穿過這個束帶。接下來到第三步會有實體組裝好的磁鐵。"
+          ]
+        },
+        {
+          title: "第 三 步 磁 鐵 實 體 的 樣 貌",
+          sentences: [
+            "請用雙手觸摸教材上的磁鐵，先觸摸中間的圓形金屬， 正中央凸起、圓圓扁扁且摸起來冰冰硬硬的，就是喇叭的磁鐵本體。",
+            "再來觸摸外圍的底板， 磁鐵被固定在一張長條形的紙卡上，中央有紙帶穿過固定。磁鐵是紙喇叭的最後一個元件，學習完畢後就接著到第三部分會進行組裝紙喇叭的學習。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage10() {
+      pageStatus.textContent = "紙 喇 叭 組 裝 方 式";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "組裝準備",
+          images: ["images/p1.jpg"],
+          imageDescriptions: ["紙喇叭組裝完成的圖。"],
+          sentences: [
+            "跟著教材與 APP 的語音指引，動手完成紙喇叭。",
+            "首先，在材料中找到該步驟對應的元件紙型，接著依照邊緣的觸覺缺口與指引折疊、黏合，將平面的紙型逐步製作成立體的元件結構，",
+            "最後用雙手摸摸看剛做好的成品，與教材上的立體標準模型互相對照，確認形狀與結構是否完全一致。",
+            "按照上述的指示完成向下方的實體紙喇叭。下一個教材會有組裝紙喇叭的步驟。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage11() {
+      pageStatus.textContent = "紙 喇 叭 組 裝 方 式 步 驟 一 到 三";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "步驟一：製作音盆",
+          images: ["images/p3.png", "images/p5.png", "images/p6.png", "images/p8.png", "images/p4.png"],
+          imageDescriptions: ["音盆展開平面紙型圖，帶有三角形缺口與黏貼邊。", "將音盆平面紙型剪下", "剪下來後的樣子", "接著將平面的音盆紙型捲起黏貼", "捏貼好後的立體音盆樣子"],
+          sentences: [
+            "在頁面上方左側有音盆紙型，先從材料中撕下的紙片中找到一樣的紙片。",
+            "再來沿著外圍去觸摸，找到一個小的三角形缺口，做一個折痕，將它順著圓弧捲起、然後將小面積的那邊用雙面膠黏貼大面積的那邊。",
+            "完成後，請觸摸右邊的音盆實體進行比對，確認自己的成品是否也呈現上方開口大、下方開口小，且底部帶有一圈小尖角的漏斗形狀。音盆完成後進入到下一步。"
+          ]
+        },
+        {
+          title: "步驟二：準備音圈柱與漆包線",
+          images: ["images/p10.png", "images/p11.png", "images/p12.png", "images/p14.png"],
+          imageDescriptions: ["音圈柱展開平面紙型圖，帶有兩個長條固定邊。", "將音圈柱平面紙型剪下", "剪下來後的樣子", "接著將平面的音圈柱紙型捲起黏貼"],
+          sentences: [
+            "請移到頁面中間區塊，左側是音圈柱的紙型。",
+            "先從材料中撕下的紙片中找到一樣的紙片，接著沿著有兩個長方形凸出來的那一側，可以摸到有一個小的三角形缺口，",
+            "做一個折痕，再來將紙條捲成空心圓柱，然後將剛剛折痕的小面積的那邊用雙面膠黏貼大面積的那邊，",
+            "完成後可與右側上方的音圈柱實體摸摸看是否一致，音圈柱下方則是漆包線實體，請準備好像教材上的漆包線。音圈柱完成後進入到下一步。"
+          ]
+        },
+        {
+          title: "步驟三：完成音圈繞線",
+          images: ["images/p29.png", "images/p30.png", "images/p32.png"],
+          imageDescriptions: ["捏貼好後要使用漆包線繞在外面", "開始繞的時候要先留一段漆包線，之後連接用的", "纏繞完成後的音圈樣子"],
+          sentences: [
+            "移動來到最下方區塊，將漆包線一圈圈緊密地纏繞在剛做好的音圈柱外壁上，纏繞前記得要先貼上雙面膠在音圈柱外壁上防止纏繞過程中漆包線脫落，",
+            "每繞完一層漆包線皆要貼上雙面膠防止脫落直到繞完為止，纏繞前要先預留一段漆包線不要纏繞進去，纏繞150圈左右，",
+            "纏繞完成後要留一段較長的漆包線再剪掉，接著用膠帶黏貼在纏繞好的漆包線外圈，接著是用打火機燃燒剛剛預留的線段。",
+            "完成後摸摸右側的音圈實體，確認是否一致。音圈完成後進入到下一頁繼續完成下一個步驟。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+
+    function handlePage12() {
+      pageStatus.textContent = "紙 喇 叭 組 裝 方 式 步 驟 四 到 六";
+      provideFeedback(pageStatus.textContent);
+
+      const steps = [
+        {
+          title: "步驟四：製作盆架",
+          images: ["images/p18.png", "images/p19.png", "images/p20.png", "images/p21.png"],
+          imageDescriptions: ["將盆架的紙型剪下來。", "剪下來後的樣子。", "接著要將紙型做一些摺痕。", "摺痕完成後的樣子。"],
+          sentences: [
+            "在頁面上方，有盆架的紙型。",
+            "先從材料中撕下的紙片中找到一樣的紙片，再來沿著紙片邊緣尋找小三角缺口，如果上下邊緣有成對的缺口處要向內折出 90 度直角，單個缺口處則是黏貼邊。",
+            "然後將小面積的那邊用雙面膠黏貼大面積的那邊。",
+            "組裝完成後，請觸摸下方的盆架實體進行比對，確認頂部有四個小缺口、兩側向內收縮，底部有三個小缺口，且前後兩端則是完全鏤空的。盆架完成後進入下一個步驟。"
+          ]
+        },
+        {
+          title: "步驟五：固定磁鐵",
+          images: ["images/p23.png", "images/p24.png", "images/p25.png", "images/p26.png", "images/p27.png", "images/p22.png"],
+          imageDescriptions: ["磁鐵組裝用的紙型展開圖。", "將磁鐵組裝用的紙型剪下來。", "剪下來後的樣子。", "要在這個紙型的中間割出兩條線，產生一個小束帶。", "接著將磁鐵穿過束帶，在使用膠帶進行固定就完成了。", "組裝好的磁鐵外觀圖。"],
+          sentences: [
+            "在頁面上方，有磁鐵固定片的紙型。",
+            "先從材料中撕下的紙片中找到一樣的紙片，再來沿著紙片邊緣撕下，再用刀片將中間的兩條線劃開，接著將磁鐵穿過紙束帶，並使用膠帶將磁鐵固定在紙片上。",
+          ]
+        },
+        {
+          title: "步驟六：組裝所有的元件",
+          images: ["images/p34.png", "images/p35.png", "images/p36.png", "images/p1.jpg"],
+          imageDescriptions: ["音圈裝在盆架的中間。", "音盆黏貼在盆架的上面。", "磁鐵放在音圈的底下。", "紙喇叭組裝完成的圖。"],
+          sentences: [
+            "先把剛才做好的元件都拿出來，音圈裝在盆架的中間，前面音圈頂部用保麗龍膠黏在盆架內層的上方",
+            "再來將音盆用保麗龍膠黏貼在盆架的上面，接著將磁鐵放在音圈的底下，並用束帶將磁鐵與音圈延伸出來的長條片，一起固定在盆架的底部。"
+          ]
+        }
+      ];
+
+      setupStepSentenceViewer(steps);
+      dynamicButtonsArea.innerHTML = "";
+    }
+    // ==========================================
+    // 使用說明專屬頁面（簡易模式：單一播放，不含複雜切換按鈕）
+    // ==========================================
+    function handleInstructions() {
+      pageStatus.textContent = "使 用 說 明";
+      
+
+      // 關閉相機與圖片區，顯示文字展示區
+      isScanningActive = false;
+      isImageViewActive = false;
+      imageViewerArea.style.display = 'none';
+      lessonContent.style.display = 'flex';
+
+      // 隱藏步驟切換按鈕
+      btnPrevStep.style.display = 'none';
+      btnNextStep.style.display = 'none';
+
+      // 保持左側導航（首頁、掃描、使用說明）
+      leftNavColumn.style.display = 'flex';
+      leftActionNavColumn.style.display = 'none';
+
+      // 開啟右側欄，但只顯示「播放」按鈕，其餘隱藏
+      rightNavColumn.style.display = 'flex';
+      rightImageNavColumn.style.display = 'none';
+      btnPlay.style.display = 'flex';
+      btnPrev.style.display = 'none';
+      btnNext.style.display = 'none';
+      btnImage.style.display = 'none';
+
+      dynamicButtonsArea.innerHTML = "";
+
+            // 開頭的歡迎詞（不編號）
+      const guideTitle = "歡迎使用紙喇叭學習系統。";
+
+      // 每個項目就是一點；一點裡面想換行就加 \n
+      const guideSteps = [
+        "點選左側的「掃描」按鈕，將鏡頭對準教材上的 QR Code。",
+        "掃描成功後，系統會自動載入課程內容，右側會出現語音朗讀與句子切換功能。",
+        "持續點選「下一句」，直到沒有下一句為止。",
+        "如果教材有「下一步」按鈕，請在這一步的句子全部聽完後，再點選「下一步」繼續。",
+        "完成最後一步的最後一句後，請再點選「掃描」，掃描下一頁教材的 QR Code。",
+        "想再聽一次這段說明，請點選右側的「播放」按鈕。",
+        "不清楚目前畫面有哪些功能時，請點選右下角的「介面說明」按鈕，系統會為你朗讀操作說明。",
+        "若要回到首頁，請點選左上角的「首頁」按鈕。"
+      ];
+
+      // 畫面顯示用：自動加上 1. 2. 3. …，每點換一行
+      const guideDisplayText =
+        guideTitle + "\n\n" +
+        guideSteps.map((step, i) => `${i + 1}. ${step}`).join("\n");
+
+      // 語音朗讀用：不念編號、不念換行
+      const guideSpeechText =
+        guideTitle + guideSteps.map(s => s.replace(/\n/g, "")).join("");
+
+      // 呈現於中央展示框（靠左對齊、保留換行）
+      lessonContent.innerHTML = `
+        <div class="sentence-wrapper">
+          <div class="sentence-text" style="text-align: left; white-space: pre-line;"></div>
+        </div>
+      `;
+      lessonContent.querySelector('.sentence-text').textContent = guideDisplayText;
+
+      // 綁定「播放」按鈕動作
+      btnPlay.onclick = () => {
+        provideFeedback(guideSpeechText);
+      };
+
+      provideSequentialFeedback([pageStatus.textContent, guideSpeechText]);
+    }
+
+    // ==========================================
+    // 4. 完整 12 面對照表
+    // ==========================================
+    const lessonRoutes = {
+      "PaperSpeaker_Intro":   handlePage1,
+      "PS_Part1_Overview":    handlePage2,
+      "PS_Part1_Touch":       handlePage3,
+      "PS_Part2_Overview":    handlePage4,
+      "PS_Part2_Touch":       handlePage5,
+      "PS_Part3_Overview":    handlePage6,
+      "PS_Part3_Touch":       handlePage7,
+      "PS_Part4_Overview":    handlePage8,
+      "PS_Part4_Touch":       handlePage9,
+      "PS_Build_Intro":       handlePage10,
+      "PS_Build_Step_Part1":  handlePage11,
+      "PS_Build_Step_Part2":  handlePage12
+    };
+
+    // ==========================================
+    // 6. 事件監聽與初始化
+    // ==========================================
+    btnHome.onclick = () => {
+      stopScan();
+      loadHomePage();
+    };
+
+    document.getElementById('btnScan').addEventListener('click', () => {
+      startScan();
+    });
+
+    document.getElementById('btnInstructions').addEventListener('click', () => {
+      stopScan(); // 若在掃描狀態先關閉鏡頭
+      handleInstructions();
+    });
+
+    // ==========================================
+    // 動態介面說明：依據當前畫面模式進行語音導覽
+    // ==========================================
+    document.getElementById('btnUiHelp').addEventListener('click', () => {
+      let helpText = "";
+
+      // 1. 掃描畫面模式
+      if (isScanningActive) {
+        helpText = "目前在掃描畫面。左上角為「首頁」按鈕，左下角為「關閉掃描」按鈕，中央為相機掃描取景框，右下角為「介面說明」按鈕。請將鏡頭對準教材上的 QR Code。";
+      } 
+      // 2. 圖片檢視模式
+      else if (isImageViewActive) {
+        helpText = "目前在圖片檢視畫面。左上角為「首頁」按鈕，左下角為「關閉圖片」按鈕；中央為放大輔助圖片；右側直排按鈕由上至下依序為「播放圖片說明」、「上一張」與「下一張」圖片；右下角為「介面說明」按鈕。";
+      } 
+            // 3. 教材學習模式（已載入教材內容）
+      else if (currentStepsData && currentStepsData.length > 0) {
+        const currentStep = currentStepsData[currentStepIndex];
+        const hasMultiSteps = currentStepsData.length > 1;
+        const hasImages =
+          (Array.isArray(currentStep.images) && currentStep.images.length > 0) || !!currentStep.image;
+
+        // 左側按鈕：有多個步驟才有「上一步」「下一步」
+        const leftButtons = hasMultiSteps
+          ? ["首頁", "掃描", "上一步", "下一步", "使用說明"]
+          : ["首頁", "掃描", "使用說明"];
+
+        // 右側按鈕：這一步有圖片才有「圖片」
+        const rightButtons = hasImages
+          ? ["播放語音", "上一句", "下一句", "圖片"]
+          : ["播放語音", "上一句", "下一句"];
+
+        // 把按鈕名稱組成「「A」、「B」與「C」」的格式
+        const listButtons = (names) => {
+          const quoted = names.map(n => `「${n}」`);
+          return quoted.length > 1
+            ? quoted.slice(0, -1).join("、") + "與" + quoted[quoted.length - 1]
+            : quoted[0];
+        };
+
+        helpText =
+          "目前在教材學習畫面。" +
+          `左側直排按鈕由上至下依序為${listButtons(leftButtons)}；` +
+          "中央為教材內文；" +
+          `右側直排按鈕由上至下依序為${listButtons(rightButtons)}；` +
+          "右下角為「介面說明」按鈕。";
+      } 
+      // 4. 首頁與使用說明模式
+      else {
+        if (pageStatus.textContent.replace(/\s+/g, '') === "使用說明") {
+          helpText = "目前在使用說明頁面。左側直排按鈕由上至下為「首頁」、「掃描」與「使用說明」；中央為說明文字；右側設有「播放」按鈕可朗讀說明內容；右下角為「介面說明」按鈕。";
+        } else {
+          helpText = "目前在首頁。左側直排按鈕由上至下依序為「首頁」、「掃描」與「使用說明」；中央為操作提示訊息；右下角為「介面說明」按鈕。請點選左側「掃描」按鈕開始學習。";
+        }
+      }
+
+      provideFeedback(helpText);
+    });
+
+    // 進入網頁預設顯示首頁
+    loadHomePage();
+  </script>
+</body>
+</html>
